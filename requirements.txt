@@ -1,0 +1,1 @@
+﻿# Carecard SL Python dependencies
