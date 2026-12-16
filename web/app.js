@@ -1,5 +1,8 @@
 ﻿let cards = [];
 let selectedCardId = null;
+let useLocalStorageMode = false;
+
+const STORAGE_KEY = "carecard_sl_cards_v1";
 
 const searchInput = document.getElementById("searchInput");
 const statusFilter = document.getElementById("statusFilter");
@@ -20,6 +23,39 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function readLocalCards() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCards(nextCards) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCards));
+  cards = nextCards;
+}
+
+function normalizeAllergies(allergies) {
+  if (Array.isArray(allergies)) {
+    return allergies.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof allergies === "string") {
+    return allergies
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function nextRecordId(items) {
+  const maxId = items.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+  return maxId + 1;
 }
 
 function printPatientCard(card) {
@@ -187,8 +223,24 @@ function printPatientCard(card) {
 }
 
 async function loadCards() {
-  const res = await fetch("/api/cards");
-  cards = await res.json();
+  if (!useLocalStorageMode) {
+    try {
+      const res = await fetch("/api/cards");
+      if (res.ok) {
+        cards = await res.json();
+        if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
+          selectedCardId = cards[0].id;
+        }
+        render();
+        return;
+      }
+      useLocalStorageMode = true;
+    } catch {
+      useLocalStorageMode = true;
+    }
+  }
+
+  cards = readLocalCards();
   if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
     selectedCardId = cards[0].id;
   }
@@ -351,6 +403,17 @@ function renderPatientDetails() {
   });
 
   document.getElementById("toggleStatusBtn")?.addEventListener("click", async () => {
+    if (useLocalStorageMode) {
+      const updated = cards.map((item) =>
+        item.id === card.id
+          ? { ...item, status: item.status === "Active" ? "Inactive" : "Active" }
+          : item
+      );
+      writeLocalCards(updated);
+      render();
+      return;
+    }
+
     const res = await fetch(`/api/cards/${card.id}/toggle-status`, { method: "POST" });
     if (res.ok) {
       await loadCards();
@@ -365,6 +428,24 @@ function renderPatientDetails() {
       diagnosis: document.getElementById("visitDiagnosisInput").value.trim(),
       notes: document.getElementById("visitNotesInput").value.trim(),
     };
+
+    if (useLocalStorageMode) {
+      const updated = cards.map((item) => {
+        if (item.id !== card.id) return item;
+        const existingVisits = Array.isArray(item.visits) ? item.visits : [];
+        const newVisit = {
+          id: nextRecordId(existingVisits),
+          ...payload,
+        };
+        return {
+          ...item,
+          visits: [...existingVisits, newVisit],
+        };
+      });
+      writeLocalCards(updated);
+      render();
+      return;
+    }
 
     const res = await fetch(`/api/cards/${card.id}/visits`, {
       method: "POST",
@@ -381,6 +462,22 @@ function renderPatientDetails() {
       const visitId = btn.dataset.visitId;
       if (!visitId) return;
       if (!confirm("Delete this clinic visit?")) return;
+
+      if (useLocalStorageMode) {
+        const updated = cards.map((item) => {
+          if (item.id !== card.id) return item;
+          const remainingVisits = (item.visits || []).filter(
+            (v) => String(v.id) !== String(visitId)
+          );
+          return {
+            ...item,
+            visits: remainingVisits,
+          };
+        });
+        writeLocalCards(updated);
+        render();
+        return;
+      }
 
       const res = await fetch(`/api/cards/${card.id}/visits/${visitId}`, {
         method: "DELETE",
@@ -424,6 +521,23 @@ newCardForm?.addEventListener("submit", async (e) => {
     allergies: document.getElementById("allergiesInput").value.trim(),
     address: document.getElementById("addressInput").value.trim(),
   };
+
+  if (useLocalStorageMode) {
+    const newId = nextRecordId(cards);
+    const newCard = {
+      id: newId,
+      ...payload,
+      allergies: normalizeAllergies(payload.allergies),
+      status: "Active",
+      visits: [],
+    };
+    writeLocalCards([...cards, newCard]);
+    selectedCardId = newId;
+    newCardForm.reset();
+    newCardForm.classList.add("hidden");
+    render();
+    return;
+  }
 
   const res = await fetch("/api/cards", {
     method: "POST",
