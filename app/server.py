@@ -1,4 +1,4 @@
-﻿import json
+import json
 import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -105,7 +105,7 @@ def run() -> None:
     host = "0.0.0.0"
     port = int(os.environ.get("PORT", "8000"))
     server = ThreadingHTTPServer((host, port), CarecardHandler)
-    print(f"Carecard SL running at http://{host}:{port}")
+    print(f"Starting Carecard SL on {host}:{port}...", flush=True)
     server.serve_forever()
 
 
