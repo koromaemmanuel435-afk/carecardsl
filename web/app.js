@@ -1,4 +1,64 @@
-﻿function printPatientCard(card) {
+﻿let cards = [];
+let selectedCardId = null;
+let useLocalStorageMode = false;
+
+const STORAGE_KEY = "carecard_sl_cards_v1";
+
+const searchInput = document.getElementById("searchInput");
+const statusFilter = document.getElementById("statusFilter");
+const patientList = document.getElementById("patientList");
+const patientDetails = document.getElementById("patientDetails");
+const toggleFormBtn = document.getElementById("toggleFormBtn");
+const cancelFormBtn = document.getElementById("cancelFormBtn");
+const newCardForm = document.getElementById("newCardForm");
+
+const totalCardsCount = document.getElementById("totalCardsCount");
+const activeCardsCount = document.getElementById("activeCardsCount");
+const totalVisitsCount = document.getElementById("totalVisitsCount");
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function readLocalCards() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCards(nextCards) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(nextCards));
+  cards = nextCards;
+}
+
+function normalizeAllergies(allergies) {
+  if (Array.isArray(allergies)) {
+    return allergies.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof allergies === "string") {
+    return allergies
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function nextRecordId(items) {
+  const maxId = items.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+  return maxId + 1;
+}
+
+function printPatientCard(card) {
   const allergiesText =
     card.allergies && card.allergies.length > 0
       ? card.allergies.map((a) => escapeHtml(a)).join(", ")
@@ -164,10 +224,360 @@
     return;
   }
 
-  // Fallback if pop-ups are blocked by the browser
   const originalHtml = document.body.innerHTML;
   document.body.innerHTML = html;
   window.print();
   document.body.innerHTML = originalHtml;
   render();
 }
+
+async function loadCards() {
+  if (!useLocalStorageMode) {
+    try {
+      const res = await fetch("/api/cards");
+      if (res.ok) {
+        cards = await res.json();
+        if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
+          selectedCardId = cards[0].id;
+        }
+        render();
+        return;
+      }
+      useLocalStorageMode = true;
+    } catch {
+      useLocalStorageMode = true;
+    }
+  }
+
+  cards = readLocalCards();
+  if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
+    selectedCardId = cards[0].id;
+  }
+  render();
+}
+
+function renderStats() {
+  totalCardsCount.textContent = cards.length;
+  activeCardsCount.textContent = cards.filter((c) => c.status === "Active").length;
+  totalVisitsCount.textContent = cards.reduce((sum, c) => sum + (c.visits?.length || 0), 0);
+}
+
+function getFilteredCards() {
+  const query = (searchInput?.value || "").trim().toLowerCase();
+  const status = statusFilter?.value || "ALL";
+
+  return cards.filter((card) => {
+    const matchesStatus = status === "ALL" || card.status === status;
+    if (!matchesStatus) return false;
+    if (!query) return true;
+
+    const haystack = [
+      card.carecard_number,
+      card.full_name,
+      card.blood_group,
+      card.address,
+      card.phone_number,
+      ...(card.allergies || []),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return haystack.includes(query);
+  });
+}
+
+function renderPatientList() {
+  const filtered = getFilteredCards();
+  if (filtered.length === 0) {
+    patientList.innerHTML = `<p class="empty-state">No matching patient carecards found.</p>`;
+    return;
+  }
+
+  patientList.innerHTML = filtered
+    .map((card) => {
+      const isSelected = card.id === selectedCardId;
+      const statusClass = card.status === "Active" ? "badge-active" : "badge-inactive";
+      return `
+        <div class="patient-item ${isSelected ? "selected" : ""}" data-id="${card.id}">
+          <div class="patient-item-top">
+            <strong>${escapeHtml(card.full_name)}</strong>
+            <span class="badge ${statusClass}">${escapeHtml(card.status)}</span>
+          </div>
+          <div class="patient-item-meta">
+            <span>${escapeHtml(card.carecard_number)}</span>
+            <span>•</span>
+            <span>Blood: ${escapeHtml(card.blood_group)}</span>
+            ${card.address ? `<span>• ${escapeHtml(card.address)}</span>` : ""}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  patientList.querySelectorAll(".patient-item").forEach((el) => {
+    el.addEventListener("click", () => {
+      selectedCardId = Number(el.dataset.id);
+      render();
+    });
+  });
+}
+
+function renderPatientDetails() {
+  const card = cards.find((c) => c.id === selectedCardId);
+  if (!card) {
+    patientDetails.innerHTML = `<p class="empty-state">Select a patient carecard to view details and clinic visits.</p>`;
+    return;
+  }
+
+  const allergiesHtml =
+    card.allergies && card.allergies.length > 0
+      ? card.allergies.map((a) => `<span class="tag">${escapeHtml(a)}</span>`).join("")
+      : `<span class="muted">None recorded</span>`;
+
+  const visits = card.visits || [];
+  const visitsHtml =
+    visits.length > 0
+      ? visits
+          .map(
+            (v) => `
+          <div class="visit-item">
+            <div class="visit-top">
+              <strong>${escapeHtml(v.clinic || v.facility || "Clinic Visit")}</strong>
+              <div class="visit-actions">
+                <span>${escapeHtml(v.date || v.visit_date || "")}</span>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm delete-visit-btn"
+                  data-visit-id="${escapeHtml(v.id)}"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+            ${v.diagnosis ? `<p><strong>Diagnosis:</strong> ${escapeHtml(v.diagnosis)}</p>` : ""}
+            ${v.notes ? `<p>${escapeHtml(v.notes)}</p>` : ""}
+          </div>
+        `
+          )
+          .join("")
+      : `<p class="muted">No clinic visits logged yet.</p>`;
+
+  const nextStatusLabel = card.status === "Active" ? "Set Inactive" : "Set Active";
+
+  patientDetails.innerHTML = `
+    <div class="details-header">
+      <div>
+        <span class="card-number-pill">${escapeHtml(card.carecard_number)}</span>
+        <h2>${escapeHtml(card.full_name)}</h2>
+      </div>
+      <div class="details-actions">
+        <button id="printCardBtn" class="btn btn-secondary" type="button">
+          Print Card
+        </button>
+        <button id="toggleStatusBtn" class="btn btn-secondary" type="button">
+          ${nextStatusLabel}
+        </button>
+      </div>
+    </div>
+
+    <div class="details-grid">
+      <div><strong>Date of Birth:</strong> ${escapeHtml(card.date_of_birth || "—")}</div>
+      <div><strong>Sex:</strong> ${escapeHtml(card.sex || "—")}</div>
+      <div><strong>Blood Group:</strong> ${escapeHtml(card.blood_group || "—")}</div>
+      <div><strong>Phone:</strong> ${escapeHtml(card.phone_number || "—")}</div>
+      <div><strong>Emergency Contact:</strong> ${escapeHtml(card.emergency_contact || "—")}</div>
+      <div><strong>Address / District:</strong> ${escapeHtml(card.address || "—")}</div>
+    </div>
+
+    <div class="allergies-box">
+      <strong>Known Allergies:</strong>
+      <div class="tags-row">${allergiesHtml}</div>
+    </div>
+
+    <div class="visits-section">
+      <h3>Clinic Visits (${visits.length})</h3>
+      <form id="addVisitForm" class="visit-form">
+        <input type="text" id="visitClinicInput" placeholder="Clinic / Facility name" required />
+        <input type="date" id="visitDateInput" required />
+        <input type="text" id="visitDiagnosisInput" placeholder="Diagnosis / Reason" />
+        <input type="text" id="visitNotesInput" placeholder="Treatment / Notes" />
+        <button type="submit" class="btn btn-primary">Log Visit</button>
+      </form>
+      <div class="visits-list">${visitsHtml}</div>
+    </div>
+  `;
+
+  document.getElementById("printCardBtn")?.addEventListener("click", () => {
+    printPatientCard(card);
+  });
+
+  document.getElementById("toggleStatusBtn")?.addEventListener("click", async () => {
+    if (useLocalStorageMode) {
+      const updated = cards.map((item) =>
+        item.id === card.id
+          ? { ...item, status: item.status === "Active" ? "Inactive" : "Active" }
+          : item
+      );
+      writeLocalCards(updated);
+      render();
+      return;
+    }
+
+    const res = await fetch(`/api/cards/${card.id}/toggle-status`, { method: "POST" });
+    if (res.ok) {
+      await loadCards();
+    }
+  });
+
+  document.getElementById("addVisitForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const clinic = document.getElementById("visitClinicInput").value.trim();
+    const date = document.getElementById("visitDateInput").value;
+    const diagnosis = document.getElementById("visitDiagnosisInput").value.trim();
+    const notes = document.getElementById("visitNotesInput").value.trim();
+
+    if (!clinic || !date) {
+      alert("Please enter both a clinic/facility name and a visit date.");
+      return;
+    }
+
+    const payload = { clinic, date, diagnosis, notes };
+
+    try {
+      if (useLocalStorageMode) {
+        const updated = cards.map((item) => {
+          if (String(item.id) !== String(card.id)) return item;
+          const existingVisits = Array.isArray(item.visits) ? item.visits : [];
+          const newVisit = {
+            id: nextRecordId(existingVisits),
+            ...payload,
+          };
+          return {
+            ...item,
+            visits: [...existingVisits, newVisit],
+          };
+        });
+        writeLocalCards(updated);
+        render();
+        return;
+      }
+
+      const res = await fetch(`/api/cards/${card.id}/visits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        await loadCards();
+      } else {
+        alert("Could not save clinic visit.");
+      }
+    } catch (err) {
+      alert("Error saving clinic visit: " + (err?.message || err));
+    }
+  });
+
+  patientDetails.querySelectorAll(".delete-visit-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const visitId = btn.dataset.visitId;
+      if (!visitId) return;
+      if (!confirm("Delete this clinic visit?")) return;
+
+      if (useLocalStorageMode) {
+        const updated = cards.map((item) => {
+          if (item.id !== card.id) return item;
+          const remainingVisits = (item.visits || []).filter(
+            (v) => String(v.id) !== String(visitId)
+          );
+          return {
+            ...item,
+            visits: remainingVisits,
+          };
+        });
+        writeLocalCards(updated);
+        render();
+        return;
+      }
+
+      const res = await fetch(`/api/cards/${card.id}/visits/${visitId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Could not delete visit.");
+        return;
+      }
+      await loadCards();
+    });
+  });
+}
+
+function render() {
+  renderStats();
+  renderPatientList();
+  renderPatientDetails();
+}
+
+toggleFormBtn?.addEventListener("click", () => {
+  newCardForm.classList.toggle("hidden");
+});
+
+cancelFormBtn?.addEventListener("click", () => {
+  newCardForm.classList.add("hidden");
+  newCardForm.reset();
+});
+
+newCardForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const payload = {
+    carecard_number: document.getElementById("cardNumberInput").value.trim(),
+    full_name: document.getElementById("fullNameInput").value.trim(),
+    date_of_birth: document.getElementById("dobInput").value,
+    sex: document.getElementById("sexInput").value,
+    blood_group: document.getElementById("bloodGroupInput").value,
+    phone_number: document.getElementById("phoneInput").value.trim(),
+    emergency_contact: document.getElementById("emergencyInput").value.trim(),
+    allergies: document.getElementById("allergiesInput").value.trim(),
+    address: document.getElementById("addressInput").value.trim(),
+  };
+
+  if (useLocalStorageMode) {
+    const newId = nextRecordId(cards);
+    const newCard = {
+      id: newId,
+      ...payload,
+      allergies: normalizeAllergies(payload.allergies),
+      status: "Active",
+      visits: [],
+    };
+    writeLocalCards([...cards, newCard]);
+    selectedCardId = newId;
+    newCardForm.reset();
+    newCardForm.classList.add("hidden");
+    render();
+    return;
+  }
+
+  const res = await fetch("/api/cards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || "Could not register carecard.");
+    return;
+  }
+
+  selectedCardId = data.id;
+  newCardForm.reset();
+  newCardForm.classList.add("hidden");
+  await loadCards();
+});
+
+searchInput?.addEventListener("input", renderPatientList);
+statusFilter?.addEventListener("change", renderPatientList);
+
+loadCards();
