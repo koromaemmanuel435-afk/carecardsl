@@ -1,0 +1,130 @@
+[
+  {
+    "id": 7,
+    "carecard_number": "SL003005",
+    "full_name": "emilia nnaji",
+    "date_of_birth": "2009-03-10",
+    "sex": "Female",
+    "blood_group": "O-",
+    "phone_number": "+23230448410",
+    "address": "musu johnny drive",
+    "emergency_contact": "+23280196690",
+    "allergies": [
+      "MAN"
+    ],
+    "status": "Active",
+    "visits": []
+  },
+  {
+    "id": 6,
+    "carecard_number": "003004",
+    "full_name": "Emmanuel Favour Koroma",
+    "date_of_birth": "2013-02-07",
+    "sex": "Male",
+    "blood_group": "O+",
+    "phone_number": "+23280196690",
+    "address": "48 Old Railway Line Bookfields",
+    "emergency_contact": "",
+    "allergies": [],
+    "status": "Active",
+    "visits": []
+  },
+  {
+    "id": 5,
+    "carecard_number": "SL003004",
+    "full_name": "chernor maju jalloh",
+    "date_of_birth": "2007-05-06",
+    "sex": "Male",
+    "blood_group": "O+",
+    "phone_number": "099456789",
+    "address": "rokel waterloo high way",
+    "emergency_contact": "maham jalloh",
+    "allergies": [
+      "mango"
+    ],
+    "status": "Active",
+    "visits": [
+      {
+        "id": 101,
+        "visit_date": "2026-12-01",
+        "facility": "connaught",
+        "clinician": "Dr Emmanuel",
+        "diagnosis": "malired",
+        "prescription": "amoxicilione",
+        "notes": ""
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "carecard_number": "SL-2026--004",
+    "full_name": "Jude Johnson",
+    "date_of_birth": "2007-07-04",
+    "sex": "Male",
+    "blood_group": "B+",
+    "phone_number": "+23278556167",
+    "address": "wilberforce",
+    "emergency_contact": "078556167",
+    "allergies": [
+      "failure"
+    ],
+    "status": "Active",
+    "visits": []
+  },
+  {
+    "id": 3,
+    "carecard_number": "SL-2026--004",
+    "full_name": "Jude Johnson",
+    "date_of_birth": "2007-07-04",
+    "sex": "Male",
+    "blood_group": "B+",
+    "phone_number": "+23278556167",
+    "address": "wilberforce",
+    "emergency_contact": "078556167",
+    "allergies": [
+      "failure"
+    ],
+    "status": "Inactive",
+    "visits": []
+  },
+  {
+    "id": 1,
+    "carecard_number": "SL-2026-001",
+    "full_name": "Mohamed Bangura",
+    "date_of_birth": "1998-04-12",
+    "sex": "Male",
+    "blood_group": "O+",
+    "phone_number": "+232 76 112 233",
+    "address": "Wilberforce, Freetown",
+    "emergency_contact": "Mariama Bangura (+232 77 300 400)",
+    "allergies": [
+      "Penicillin"
+    ],
+    "status": "Inactive",
+    "visits": []
+  },
+  {
+    "id": 2,
+    "carecard_number": "SL-2026-002",
+    "full_name": "Fatmata Sesay",
+    "date_of_birth": "2001-09-23",
+    "sex": "Female",
+    "blood_group": "A+",
+    "phone_number": "+232 78 445 566",
+    "address": "Bo Town, Southern Province",
+    "emergency_contact": "Alhaji Sesay (+232 76 881 122)",
+    "allergies": [],
+    "status": "Inactive",
+    "visits": [
+      {
+        "id": 102,
+        "visit_date": "2026-12-02",
+        "facility": "Bo Government Hospital",
+        "clinician": "Dr. A. Conteh",
+        "diagnosis": "Seasonal Fever & Fatigue",
+        "prescription": "Multivitamins, Ibuprofen 400mg",
+        "notes": "Prescribed rest and follow-up in 5 days."
+      }
+    ]
+  }
+]
