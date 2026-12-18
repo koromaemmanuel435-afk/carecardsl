@@ -58,6 +58,36 @@ function nextRecordId(items) {
   return maxId + 1;
 }
 
+function generateUniqueCarecardId(items) {
+  let maxNum = 3000;
+  const existing = new Set(
+    items.map((item) => String(item.carecard_number || "").toUpperCase())
+  );
+
+  for (const item of items) {
+    const match = String(item.carecard_number || "").match(/^SL(\d+)$/i);
+    if (match) {
+      const n = Number(match[1]);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+
+  let candidate;
+  do {
+    maxNum += 1;
+    candidate = `SL${String(maxNum).padStart(6, "0")}`;
+  } while (existing.has(candidate));
+
+  return candidate;
+}
+
+function prefillCarecardId() {
+  const cardInput = document.getElementById("cardNumberInput");
+  if (cardInput) {
+    cardInput.value = generateUniqueCarecardId(cards);
+  }
+}
+
 function printPatientCard(card) {
   const allergiesText =
     card.allergies && card.allergies.length > 0
@@ -240,6 +270,7 @@ async function loadCards() {
         if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
           selectedCardId = cards[0].id;
         }
+        prefillCarecardId();
         render();
         return;
       }
@@ -253,6 +284,7 @@ async function loadCards() {
   if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
     selectedCardId = cards[0].id;
   }
+  prefillCarecardId();
   render();
 }
 
@@ -519,19 +551,28 @@ function render() {
 }
 
 toggleFormBtn?.addEventListener("click", () => {
+  const isOpening = newCardForm.classList.contains("hidden");
   newCardForm.classList.toggle("hidden");
+  if (isOpening) {
+    prefillCarecardId();
+  }
 });
 
 cancelFormBtn?.addEventListener("click", () => {
   newCardForm.classList.add("hidden");
   newCardForm.reset();
+  prefillCarecardId();
 });
 
 newCardForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
 
+  const cardNumber =
+    document.getElementById("cardNumberInput").value.trim() ||
+    generateUniqueCarecardId(cards);
+
   const payload = {
-    carecard_number: document.getElementById("cardNumberInput").value.trim(),
+    carecard_number: cardNumber,
     full_name: document.getElementById("fullNameInput").value.trim(),
     date_of_birth: document.getElementById("dobInput").value,
     sex: document.getElementById("sexInput").value,
@@ -554,6 +595,7 @@ newCardForm?.addEventListener("submit", async (e) => {
     writeLocalCards([...cards, newCard]);
     selectedCardId = newId;
     newCardForm.reset();
+    prefillCarecardId();
     newCardForm.classList.add("hidden");
     render();
     return;
@@ -573,6 +615,7 @@ newCardForm?.addEventListener("submit", async (e) => {
 
   selectedCardId = data.id;
   newCardForm.reset();
+  prefillCarecardId();
   newCardForm.classList.add("hidden");
   await loadCards();
 });
